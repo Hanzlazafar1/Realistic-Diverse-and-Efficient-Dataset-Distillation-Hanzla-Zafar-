@@ -1,8 +1,7 @@
 import argparse
-import os
-import math
 
-parser = argparse.ArgumentParser("RDED")
+# Create argument parser
+parser = argparse.ArgumentParser(description='Dataset Distillation Arguments')
 
 # ==== SYNTHESIS PHASE ====
 parser.add_argument("--arch-name", type=str, default="resnet18",
@@ -16,39 +15,50 @@ parser.add_argument("--mipc", type=int, default=600,
                     help="Number of pre-loaded images per class")
 parser.add_argument("--ipc", type=int, default=1,
                     help="Images per class for synthesis")
+
+# 🆕 NEW: K-Means selection parameters
+parser.add_argument("--use-kmeans", action="store_true",
+                    help="Use K-Means clustering for patch selection")
+parser.add_argument("--use-hybrid-kmeans", action="store_true",
+                    help="Use hybrid approach: confidence filter + K-Means")
+parser.add_argument("--kmeans-top-k-ratio", type=int, default=3,
+                    help="For hybrid mode: select from top (ipc * ratio) patches")
+
 parser.add_argument("--num-crop", type=int, default=1)
 parser.add_argument("--input-size", default=32, type=int)
 parser.add_argument("--factor", default=2, type=int)
 
-# ==== RETRAIN / VALIDATION PHASE ====
-parser.add_argument("--re-batch-size", default=0, type=int)
-parser.add_argument("--re-accum-steps", type=int, default=1)
-parser.add_argument("--mix-type", default="cutmix",
-                    choices=["mixup", "cutmix", None])
-parser.add_argument("--stud-name", type=str, default="resnet18")
-parser.add_argument("--val-ipc", type=int, default=100)
-parser.add_argument("--workers", default=4, type=int)
-parser.add_argument("--temperature", type=float, default=20)
-parser.add_argument("--val-dir", type=str, default="./data/cifar10/val/")
-parser.add_argument("--re-epochs", default=50, type=int)
-parser.add_argument("--syn-data-path", type=str, default="syn_data")
-parser.add_argument("--seed", default=42, type=int)
-parser.add_argument("--adamw-lr", type=float, default=0.001)
-parser.add_argument("--exp-name", type=str, default=None)
+# ==== VALIDATION PHASE ====
+parser.add_argument("--re-epochs", type=int, default=100,
+                    help="Number of epochs to train student model")
+parser.add_argument("--adamw-lr", type=float, default=0.001,
+                    help="Learning rate for AdamW optimizer")
+parser.add_argument("--test-dir", type=str, default="./cifar10/test/",
+                    help="Path to test dataset for evaluation")
+parser.add_argument("--batch-size", type=int, default=64,
+                    help="Batch size for data loading")
 
-args = parser.parse_args()
-# === Handle experiment name and folder ===
-args.exp_name = f"{args.subset}_{args.arch_name}_ipc{args.ipc}"
-if not os.path.exists(f"./exp/{args.exp_name}"):
-    os.makedirs(f"./exp/{args.exp_name}")
-args.syn_data_path = os.path.join(f"./exp/{args.exp_name}", args.syn_data_path)
+# ==== COMMON ARGUMENTS ====
+parser.add_argument("--seed", type=int, default=42, help="Random seed")
+parser.add_argument("--workers", type=int, default=4, help="Number of data loading workers")
+parser.add_argument("--syn-data-path", type=str, default="./synthetic_data/", 
+                    help="Path to save synthetic data")
 
-# === Import and Run the main synthesis & validation ===
-from synthesize.main import main as synth_main
-from validation.main import main as valid_main
-import warnings
-warnings.filterwarnings("ignore")
-
+# When run directly, parse and display arguments
 if __name__ == "__main__":
-    synth_main(args)
-    valid_main(args)
+    args = parser.parse_args()
+    print("\n" + "="*60)
+    print("📋 Parsed Arguments:")
+    print("="*60)
+    for arg, value in vars(args).items():
+        print(f"  {arg:25s} = {value}")
+    print("="*60 + "\n")
+    
+    # Display selection mode
+    if args.use_hybrid_kmeans:
+        print(f"🎯 Mode: Hybrid K-Means (top {args.ipc * args.kmeans_top_k_ratio} → {args.ipc} per class)")
+    elif args.use_kmeans:
+        print(f"🎯 Mode: Pure K-Means ({args.ipc} per class)")
+    else:
+        print(f"🎯 Mode: Confidence-based selection ({args.ipc} per class)")
+    print()
